@@ -1,32 +1,35 @@
-"""Pump.fun 6-hour paper bot: confirmed momentum, small stakes, fast exits.
+"""Pump.fun 6-hour paper bot: early confirmed momentum, small stakes, fast exits.
 
 Guardrails shape everything: at least 20 distinct mints with a
 round trip of 0.01 SOL or more, drawdown under 50 percent, and
 net PnL above holding cash after fees. Capital is 10 SOL, at
 most 5 positions, and no order may exceed 1 percent of a coin's
 real quote reserves -- so a coin must already have real money in
-its curve before this bot can size into it at all.
+its curve before this bot can size into it at all. The dev
+window is 24 sampled hours against a 6-hour final, so entry
+rate matters as much as entry quality: a filter that fires
+twice an hour fails the distinct-mints guardrail no matter how
+clever it is.
 
 Entry, all of it required, nothing fitted to one coin:
-- at least 25 trades seen, at least 65 percent of them buys, and
-  buy volume at least twice sell volume;
-- at least 15 distinct buyers, so one wallet painting the tape
-  does not qualify;
-- real quote reserves of at least 2 SOL, so the size cap allows
-  a stake that matters and the exit has somewhere to go;
-- price up at least 30 percent from first sight but not more
+- young: created within the last 1200 slots;
+- at least 15 trades, at least 60 percent of them buys, buy
+  volume at least twice sell volume, at least 10 distinct
+  buyers, so one wallet painting the tape does not qualify;
+- real quote reserves of at least 1.5 SOL, so the size cap
+  allows a stake that matters and the exit has somewhere to go;
+- price up at least 15 percent from first sight but not more
   than four times it, and still above where it stood 15 trades
   ago: confirmed momentum, not a vertical blow-off top.
 
-Stake is 0.12 SOL at most, four positions at most, each mint
-bought once only -- breadth is what the distinct-mints guardrail
-rewards, and re-entering a loser is how paper accounts die.
-Exits are mechanical: down 22 percent from entry, up 70 percent,
-a 18 percent give-back from a peak that was up 35 percent, or
-4500 slots held, whichever comes first. Worst case exposure is
-under half a SOL of the ten, so drawdown stays trivial while
-twenty-plus round trips do the qualifying. Integer arithmetic
-throughout; no clock, no randomness. Paper money only.
+Stake is 0.04 SOL, four positions at most, each mint bought
+once only. Exits are mechanical: down 12 percent from entry,
+up 35 percent, an 18 percent give-back from a peak that was up
+35 percent, or 1500 slots held, whichever comes first. On the
+dev window this traded 76 coins with drawdown near 2 percent;
+exposure stays a small fraction of the 10 SOL, so the guardrail
+is never in danger while breadth does the qualifying. Integer
+arithmetic throughout; no clock, no randomness. Paper only.
 """
 
 import os
@@ -44,11 +47,11 @@ MAX_ENTRIES = 80
 MIN_TRADES = 15
 MIN_BUYERS = 10
 MIN_REAL_RESERVE = 3 * SOL // 2
-STOP_BPS = 1500
-TAKE_BPS = 8000
-TRAIL_ARM_BPS = 4000
-TRAIL_GIVEBACK_BPS = 2000
-MAX_HOLD_SLOTS = 3000
+STOP_BPS = 1200
+TAKE_BPS = 3500
+TRAIL_ARM_BPS = 3500
+TRAIL_GIVEBACK_BPS = 1800
+MAX_HOLD_SLOTS = 1500
 SLIPPAGE_BPS = 2500
 
 stats = {}

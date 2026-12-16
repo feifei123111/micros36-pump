@@ -12,7 +12,7 @@ with at least 20 distinct mints traded and net PnL above cash.
 `main.py` is a deliberately boring deterministic bot: it only
 buys coins with real confirmation -- trade count, buy dominance,
 distinct buyers, confirmed momentum, real reserves in the curve
--- stakes at most 0.12 SOL on at most four coins, buys each mint
+-- stakes at most 0.04 SOL on at most four coins, buys each mint
 once, and exits on mechanical stop-loss, take-profit, trailing
 and time rules. Integer arithmetic throughout, so replays are
 byte-identical. Paper money only; no real funds are traded.
