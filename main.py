@@ -1,0 +1,201 @@
+"""Pump.fun 6-hour paper bot: confirmed momentum, small stakes, fast exits.
+
+Guardrails shape everything: at least 20 distinct mints with a
+round trip of 0.01 SOL or more, drawdown under 50 percent, and
+net PnL above holding cash after fees. Capital is 10 SOL, at
+most 5 positions, and no order may exceed 1 percent of a coin's
+real quote reserves -- so a coin must already have real money in
+its curve before this bot can size into it at all.
+
+Entry, all of it required, nothing fitted to one coin:
+- at least 25 trades seen, at least 65 percent of them buys, and
+  buy volume at least twice sell volume;
+- at least 15 distinct buyers, so one wallet painting the tape
+  does not qualify;
+- real quote reserves of at least 2 SOL, so the size cap allows
+  a stake that matters and the exit has somewhere to go;
+- price up at least 30 percent from first sight but not more
+  than four times it, and still above where it stood 15 trades
+  ago: confirmed momentum, not a vertical blow-off top.
+
+Stake is 0.12 SOL at most, four positions at most, each mint
+bought once only -- breadth is what the distinct-mints guardrail
+rewards, and re-entering a loser is how paper accounts die.
+Exits are mechanical: down 22 percent from entry, up 70 percent,
+a 18 percent give-back from a peak that was up 35 percent, or
+4500 slots held, whichever comes first. Worst case exposure is
+under half a SOL of the ten, so drawdown stays trivial while
+twenty-plus round trips do the qualifying. Integer arithmetic
+throughout; no clock, no randomness. Paper money only.
+"""
+
+import os
+import sys
+from collections import deque
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "vendor"))
+import makefun_bot  # noqa: E402
+
+SOL = 1_000_000_000
+STAKE = 120_000_000
+MIN_STAKE = 12_000_000
+MAX_POSITIONS = 4
+MAX_ENTRIES = 80
+MIN_TRADES = 25
+MIN_BUYERS = 15
+MIN_REAL_RESERVE = 2 * SOL
+STOP_BPS = 2200
+TAKE_BPS = 7000
+TRAIL_ARM_BPS = 3500
+TRAIL_GIVEBACK_BPS = 1800
+MAX_HOLD_SLOTS = 4500
+SLIPPAGE_BPS = 2500
+
+stats = {}
+held = {}
+bought_once = set()
+entries_sent = 0
+
+
+def price_scaled(curve):
+    if curve.virtual_token_reserves <= 0:
+        return 0
+    return curve.virtual_quote_reserves * 10 ** 12 // curve.virtual_token_reserves
+
+
+def fresh_stat(slot):
+    return {"trades": 0, "buys": 0, "buy_sol": 0, "sell_sol": 0,
+            "buyers": set(), "first_price": 0, "prices": deque(maxlen=40),
+            "first_slot": slot}
+
+
+def observe(batch):
+    for event in batch["events"]:
+        if event["event"] != "TradeEvent":
+            continue
+        mint = event["mint"]
+        st = stats.get(mint)
+        if st is None:
+            st = stats[mint] = fresh_stat(batch["slot"])
+        amount = int(event["sol_amount"])
+        st["trades"] += 1
+        if event["is_buy"]:
+            st["buys"] += 1
+            st["buy_sol"] += amount
+            if len(st["buyers"]) < 64:
+                st["buyers"].add(event["user"])
+        else:
+            st["sell_sol"] += amount
+
+
+def mark_prices(state, batch):
+    for event in batch["events"]:
+        mint = event["mint"]
+        curve = state.curves.get(mint)
+        st = stats.get(mint)
+        if curve is None or st is None:
+            continue
+        price = price_scaled(curve)
+        if price <= 0:
+            continue
+        if st["first_price"] == 0:
+            st["first_price"] = price
+        st["prices"].append(price)
+
+
+def qualifies(state, mint):
+    st = stats.get(mint)
+    curve = state.curves.get(mint)
+    if st is None or curve is None or curve.complete:
+        return False
+    if mint in bought_once or mint in state.positions:
+        return False
+    if st["trades"] < MIN_TRADES or len(st["buyers"]) < MIN_BUYERS:
+        return False
+    if st["buys"] * 100 < st["trades"] * 65:
+        return False
+    if st["buy_sol"] < st["sell_sol"] * 2:
+        return False
+    if curve.real_quote_reserves < MIN_REAL_RESERVE:
+        return False
+    price = price_scaled(curve)
+    first = st["first_price"]
+    if price <= 0 or first <= 0:
+        return False
+    if price * 100 < first * 130 or price > first * 4:
+        return False
+    prices = st["prices"]
+    if len(prices) >= 16 and price <= prices[-16]:
+        return False
+    return True
+
+
+def exit_orders(state, batch):
+    orders = []
+    for mint in list(state.positions):
+        info = held.get(mint)
+        curve = state.curves.get(mint)
+        if info is None:
+            held[mint] = {"entry_price": price_scaled(curve) if curve else 0,
+                          "peak": 0, "slot": batch["slot"]}
+            continue
+        if curve is None or curve.complete:
+            continue
+        price = price_scaled(curve)
+        entry = info["entry_price"]
+        if price <= 0 or entry <= 0:
+            continue
+        info["peak"] = max(info["peak"], price)
+        reason = (
+            price * 10000 < entry * (10000 - STOP_BPS)
+            or price * 10000 > entry * (10000 + TAKE_BPS)
+            or (info["peak"] * 10000 > entry * (10000 + TRAIL_ARM_BPS)
+                and price * 10000 < info["peak"] * (10000 - TRAIL_GIVEBACK_BPS))
+            or batch["slot"] - info["slot"] > MAX_HOLD_SLOTS
+        )
+        if reason:
+            orders.append({"side": "sell", "mint": mint,
+                           "token_amount": state.positions[mint].token_amount,
+                           "max_slippage_bps": SLIPPAGE_BPS})
+            held.pop(mint, None)
+    return orders
+
+
+def on_batch(state, batch):
+    global entries_sent
+    observe(batch)
+    mark_prices(state, batch)
+    orders = exit_orders(state, batch)
+    slots = MAX_POSITIONS - state.committed_position_count()
+    free = state.free_cash_lamports()
+    tx = state.tx_fee_lamports()
+    seen_this_batch = []
+    for event in batch["events"]:
+        mint = event["mint"]
+        if mint not in seen_this_batch:
+            seen_this_batch.append(mint)
+    for mint in seen_this_batch:
+        if slots <= 0 or entries_sent >= MAX_ENTRIES:
+            break
+        if len(orders) >= state.hello["caps"]["max_orders_per_batch"]:
+            break
+        if not qualifies(state, mint):
+            continue
+        amount = min(STAKE, state.max_buy_lamports(mint) * 9 // 10)
+        if amount < MIN_STAKE or free < amount + tx:
+            continue
+        orders.append({"side": "buy", "mint": mint,
+                       "quote_lamports": amount,
+                       "max_slippage_bps": SLIPPAGE_BPS})
+        bought_once.add(mint)
+        curve = state.curves.get(mint)
+        held[mint] = {"entry_price": price_scaled(curve) if curve else 0,
+                      "peak": 0, "slot": batch["slot"]}
+        entries_sent += 1
+        slots -= 1
+        free -= amount + tx
+    return orders
+
+
+if __name__ == "__main__":
+    makefun_bot.run(on_batch)
