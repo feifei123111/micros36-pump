@@ -41,9 +41,9 @@ STAKE = 50_000_000
 MIN_STAKE = 12_000_000
 MAX_POSITIONS = 4
 MAX_ENTRIES = 80
-MIN_TRADES = 40
-MIN_BUYERS = 25
-MIN_REAL_RESERVE = 4 * SOL
+MIN_TRADES = 80
+MIN_BUYERS = 40
+MIN_REAL_RESERVE = 8 * SOL
 STOP_BPS = 1500
 TAKE_BPS = 4000
 TRAIL_ARM_BPS = 3500
@@ -112,7 +112,7 @@ def qualifies(state, mint):
         return False
     if st["trades"] < MIN_TRADES or len(st["buyers"]) < MIN_BUYERS:
         return False
-    if st["buys"] * 100 < st["trades"] * 65:
+    if st["buys"] * 100 < st["trades"] * 75:
         return False
     if st["buy_sol"] < st["sell_sol"] * 2:
         return False
@@ -124,7 +124,7 @@ def qualifies(state, mint):
     first = st["first_price"]
     if price <= 0 or first <= 0:
         return False
-    if price * 100 < first * 130 or price > first * 4:
+    if price * 100 < first * 180 or price > first * 4:
         return False
     prices = st["prices"]
     if len(prices) >= 16 and price <= prices[-16]:
