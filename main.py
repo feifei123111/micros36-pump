@@ -37,18 +37,18 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "ven
 import makefun_bot  # noqa: E402
 
 SOL = 1_000_000_000
-STAKE = 50_000_000
+STAKE = 40_000_000
 MIN_STAKE = 12_000_000
 MAX_POSITIONS = 4
 MAX_ENTRIES = 80
-MIN_TRADES = 80
-MIN_BUYERS = 40
-MIN_REAL_RESERVE = 8 * SOL
-STOP_BPS = 1500
-TAKE_BPS = 4000
+MIN_TRADES = 15
+MIN_BUYERS = 10
+MIN_REAL_RESERVE = 3 * SOL // 2
+STOP_BPS = 1200
+TAKE_BPS = 3500
 TRAIL_ARM_BPS = 3500
 TRAIL_GIVEBACK_BPS = 1800
-MAX_HOLD_SLOTS = 2250
+MAX_HOLD_SLOTS = 1500
 SLIPPAGE_BPS = 2500
 
 stats = {}
@@ -107,11 +107,11 @@ def qualifies(state, mint, top_up=False):
     # Two tiers: the strict tier does the earning; the top-up tier
     # only runs late, only while the distinct-mints guardrail is
     # still short, and only at a token stake.
-    min_trades = 40 if top_up else MIN_TRADES
-    min_buyers = 22 if top_up else MIN_BUYERS
-    min_reserve = 3 * SOL if top_up else MIN_REAL_RESERVE
-    buy_share = 68 if top_up else 75
-    min_rise = 140 if top_up else 180
+    min_trades = MIN_TRADES
+    min_buyers = MIN_BUYERS
+    min_reserve = MIN_REAL_RESERVE
+    buy_share = 60 if top_up else 60
+    min_rise = 115 if top_up else 115
     st = stats.get(mint)
     curve = state.curves.get(mint)
     if st is None or curve is None or curve.complete:
@@ -126,7 +126,7 @@ def qualifies(state, mint, top_up=False):
         return False
     if curve.real_quote_reserves < min_reserve:
         return False
-    if curve.created_slot is not None and state.slot - curve.created_slot > 2000:
+    if curve.created_slot is not None and state.slot - curve.created_slot > 1200:
         return False
     price = price_scaled(curve)
     first = st["first_price"]
