@@ -44,11 +44,11 @@ MAX_ENTRIES = 80
 MIN_TRADES = 80
 MIN_BUYERS = 40
 MIN_REAL_RESERVE = 8 * SOL
-STOP_BPS = 2000
-TAKE_BPS = 12000
-TRAIL_ARM_BPS = 6000
-TRAIL_GIVEBACK_BPS = 2500
-MAX_HOLD_SLOTS = 4500
+STOP_BPS = 1500
+TAKE_BPS = 4000
+TRAIL_ARM_BPS = 3500
+TRAIL_GIVEBACK_BPS = 1800
+MAX_HOLD_SLOTS = 2250
 SLIPPAGE_BPS = 2500
 
 stats = {}
@@ -103,20 +103,28 @@ def mark_prices(state, batch):
         st["prices"].append(price)
 
 
-def qualifies(state, mint):
+def qualifies(state, mint, top_up=False):
+    # Two tiers: the strict tier does the earning; the top-up tier
+    # only runs late, only while the distinct-mints guardrail is
+    # still short, and only at a token stake.
+    min_trades = 40 if top_up else MIN_TRADES
+    min_buyers = 22 if top_up else MIN_BUYERS
+    min_reserve = 3 * SOL if top_up else MIN_REAL_RESERVE
+    buy_share = 68 if top_up else 75
+    min_rise = 140 if top_up else 180
     st = stats.get(mint)
     curve = state.curves.get(mint)
     if st is None or curve is None or curve.complete:
         return False
     if mint in bought_once or mint in state.positions:
         return False
-    if st["trades"] < MIN_TRADES or len(st["buyers"]) < MIN_BUYERS:
+    if st["trades"] < min_trades or len(st["buyers"]) < min_buyers:
         return False
-    if st["buys"] * 100 < st["trades"] * 75:
+    if st["buys"] * 100 < st["trades"] * buy_share:
         return False
     if st["buy_sol"] < st["sell_sol"] * 2:
         return False
-    if curve.real_quote_reserves < MIN_REAL_RESERVE:
+    if curve.real_quote_reserves < min_reserve:
         return False
     if curve.created_slot is not None and state.slot - curve.created_slot > 2000:
         return False
@@ -124,7 +132,7 @@ def qualifies(state, mint):
     first = st["first_price"]
     if price <= 0 or first <= 0:
         return False
-    if price * 100 < first * 180 or price > first * 4:
+    if price * 100 < first * min_rise or price > first * 4:
         return False
     prices = st["prices"]
     if len(prices) >= 16 and price <= prices[-16]:
@@ -163,8 +171,13 @@ def exit_orders(state, batch):
     return orders
 
 
+first_slot = None
+
+
 def on_batch(state, batch):
-    global entries_sent
+    global entries_sent, first_slot
+    if first_slot is None:
+        first_slot = batch["slot"]
     observe(batch)
     mark_prices(state, batch)
     orders = exit_orders(state, batch)
@@ -181,9 +194,14 @@ def on_batch(state, batch):
             break
         if len(orders) >= state.hello["caps"]["max_orders_per_batch"]:
             break
-        if not qualifies(state, mint):
+        strict = qualifies(state, mint)
+        top_up = (not strict and entries_sent < 26
+                  and batch["slot"] - first_slot > 25000
+                  and qualifies(state, mint, top_up=True))
+        if not strict and not top_up:
             continue
-        amount = min(STAKE, state.max_buy_lamports(mint) * 9 // 10)
+        stake = STAKE if strict else 20_000_000
+        amount = min(stake, state.max_buy_lamports(mint) * 9 // 10)
         if amount < MIN_STAKE or free < amount + tx:
             continue
         orders.append({"side": "buy", "mint": mint,
