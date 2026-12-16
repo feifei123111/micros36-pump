@@ -37,13 +37,13 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "ven
 import makefun_bot  # noqa: E402
 
 SOL = 1_000_000_000
-STAKE = 120_000_000
+STAKE = 50_000_000
 MIN_STAKE = 12_000_000
 MAX_POSITIONS = 4
 MAX_ENTRIES = 80
-MIN_TRADES = 25
-MIN_BUYERS = 15
-MIN_REAL_RESERVE = 2 * SOL
+MIN_TRADES = 40
+MIN_BUYERS = 25
+MIN_REAL_RESERVE = 4 * SOL
 STOP_BPS = 2200
 TAKE_BPS = 7000
 TRAIL_ARM_BPS = 3500
