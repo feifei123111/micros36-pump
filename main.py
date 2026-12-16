@@ -195,12 +195,12 @@ def on_batch(state, batch):
         if len(orders) >= state.hello["caps"]["max_orders_per_batch"]:
             break
         strict = qualifies(state, mint)
-        top_up = (not strict and entries_sent < 26
-                  and batch["slot"] - first_slot > 25000
+        top_up = (not strict and entries_sent < 23
+                  and batch["slot"] - first_slot > 40000
                   and qualifies(state, mint, top_up=True))
         if not strict and not top_up:
             continue
-        stake = STAKE if strict else 20_000_000
+        stake = STAKE if strict else 12_000_000
         amount = min(stake, state.max_buy_lamports(mint) * 9 // 10)
         if amount < MIN_STAKE or free < amount + tx:
             continue
