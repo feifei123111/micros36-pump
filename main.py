@@ -44,11 +44,11 @@ MAX_ENTRIES = 80
 MIN_TRADES = 40
 MIN_BUYERS = 25
 MIN_REAL_RESERVE = 4 * SOL
-STOP_BPS = 2200
-TAKE_BPS = 7000
+STOP_BPS = 1500
+TAKE_BPS = 4000
 TRAIL_ARM_BPS = 3500
 TRAIL_GIVEBACK_BPS = 1800
-MAX_HOLD_SLOTS = 4500
+MAX_HOLD_SLOTS = 2250
 SLIPPAGE_BPS = 2500
 
 stats = {}
@@ -117,6 +117,8 @@ def qualifies(state, mint):
     if st["buy_sol"] < st["sell_sol"] * 2:
         return False
     if curve.real_quote_reserves < MIN_REAL_RESERVE:
+        return False
+    if curve.created_slot is not None and state.slot - curve.created_slot > 2000:
         return False
     price = price_scaled(curve)
     first = st["first_price"]
