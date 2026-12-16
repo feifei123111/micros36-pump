@@ -195,8 +195,8 @@ def on_batch(state, batch):
         if len(orders) >= state.hello["caps"]["max_orders_per_batch"]:
             break
         strict = qualifies(state, mint)
-        top_up = (not strict and entries_sent < 23
-                  and batch["slot"] - first_slot > 40000
+        top_up = (not strict and entries_sent < 22
+                  and batch["slot"] - first_slot > 48000
                   and qualifies(state, mint, top_up=True))
         if not strict and not top_up:
             continue
